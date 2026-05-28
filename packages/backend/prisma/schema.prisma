@@ -1,0 +1,209 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  LEHRER
+}
+
+enum AVSVBereich {
+  AV
+  SV
+}
+
+enum AVSVBuchstabe {
+  A
+  B
+  C
+  D
+  E
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  vorname      String
+  nachname     String
+  role         UserRole @default(LEHRER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  lehrer        Lehrer?
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Schuljahr {
+  id          String   @id @default(cuid())
+  bezeichnung String   @unique
+  startDatum  DateTime
+  endeDatum   DateTime
+  isAktiv     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  klassen        Klasse[]
+  notenEintraege NotenEintrag[]
+}
+
+model Lehrer {
+  id      String @id @default(cuid())
+  kuerzel String @unique
+  userId  String @unique
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  klassen     Klasse[]     @relation("Klassenlehrer")
+  lerngruppen Lerngruppe[]
+  agLeitungen AG[]         @relation("AGLeiter")
+}
+
+model Klasse {
+  id              String  @id @default(cuid())
+  name            String
+  jahrgang        Int
+  schuljahrId     String
+  klassenlehrerId String?
+
+  schuljahr     Schuljahr   @relation(fields: [schuljahrId], references: [id])
+  klassenlehrer Lehrer?     @relation("Klassenlehrer", fields: [klassenlehrerId], references: [id])
+  schueler      Schueler[]
+  lerngruppen   Lerngruppe[]
+
+  @@unique([name, schuljahrId])
+}
+
+model Fach {
+  id            String  @id @default(cuid())
+  name          String
+  kuerzel       String  @unique
+  isPflichtfach Boolean @default(true)
+  isKernfach    Boolean @default(false)
+  jahrgangVon   Int?
+  jahrgangBis   Int?
+  sortOrder     Int     @default(0)
+
+  lerngruppen    Lerngruppe[]
+  notenEintraege NotenEintrag[]
+  textbausteine  Textbaustein[]
+}
+
+model Lerngruppe {
+  id       String @id @default(cuid())
+  klasseId String
+  fachId   String
+  lehrerId String
+
+  klasse Klasse @relation(fields: [klasseId], references: [id], onDelete: Cascade)
+  fach   Fach   @relation(fields: [fachId], references: [id])
+  lehrer Lehrer @relation(fields: [lehrerId], references: [id])
+
+  @@unique([klasseId, fachId])
+}
+
+model AG {
+  id           String  @id @default(cuid())
+  name         String
+  beschreibung String?
+  leiterId     String
+  schuljahrId  String?
+
+  leiter   Lehrer     @relation("AGLeiter", fields: [leiterId], references: [id])
+  schueler SchuelerAG[]
+}
+
+model Schueler {
+  id           String    @id @default(cuid())
+  vorname      String
+  nachname     String
+  geburtsdatum DateTime?
+  geschlecht   String?
+  klasseId     String
+  importId     String?
+  createdAt    DateTime  @default(now())
+
+  klasse              Klasse         @relation(fields: [klasseId], references: [id])
+  agMitgliedschaften  SchuelerAG[]
+  notenEintraege      NotenEintrag[]
+}
+
+model SchuelerAG {
+  schuelerId String
+  agId       String
+
+  schueler Schueler @relation(fields: [schuelerId], references: [id], onDelete: Cascade)
+  ag       AG       @relation(fields: [agId], references: [id], onDelete: Cascade)
+
+  @@id([schuelerId, agId])
+}
+
+model NotenEintrag {
+  id          String @id @default(cuid())
+  schuelerId  String
+  fachId      String
+  schuljahrId String
+
+  noteHerbst Int?
+  noteOstern Int?
+  noteHJ1    Int?
+  noteJahres Int?
+
+  avHerbst AVSVBuchstabe?
+  avHJ1    AVSVBuchstabe?
+  avOstern AVSVBuchstabe?
+  avJahres AVSVBuchstabe?
+
+  svHerbst AVSVBuchstabe?
+  svHJ1    AVSVBuchstabe?
+  svOstern AVSVBuchstabe?
+  svJahres AVSVBuchstabe?
+
+  bemerkungen    String?
+  eingetragenVon String?
+  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now())
+
+  schueler  Schueler  @relation(fields: [schuelerId], references: [id], onDelete: Cascade)
+  fach      Fach      @relation(fields: [fachId], references: [id])
+  schuljahr Schuljahr @relation(fields: [schuljahrId], references: [id])
+
+  @@unique([schuelerId, fachId, schuljahrId])
+}
+
+model AVSVKonfiguration {
+  id           String        @id @default(cuid())
+  buchstabe    AVSVBuchstabe
+  bereich      AVSVBereich
+  beschreibung String
+
+  @@unique([buchstabe, bereich])
+}
+
+model Textbaustein {
+  id        String   @id @default(cuid())
+  titel     String
+  text      String
+  kategorie String
+  jahrgang  Int?
+  fachId    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  fach Fach? @relation(fields: [fachId], references: [id])
+}
